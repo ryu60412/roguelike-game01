@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Excel Roguelike v3</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1a2e;color:#eee;font-family:'Courier New',monospace;touch-action:manipulation;user-select:none}
+#app{display:flex;flex-direction:column;align-items:center;height:100%;width:100%;max-width:480px;margin:0 auto;padding:2px}
+#title{font-size:14px;font-weight:bold;color:#00ff88;text-align:center;padding:3px 0;text-shadow:0 0 8px #00ff8855}
+#status-bar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;font-size:10px;padding:2px 4px;width:100%;background:#111;border-radius:4px;margin:2px 0}
+.stat{display:flex;align-items:center;gap:2px}
+.stat-label{color:#ffcc00;font-weight:bold}
+.stat-val{color:#fff}
+.hp-bar-outer{width:60px;height:10px;background:#333;border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle}
+.hp-bar-inner{height:100%;background:linear-gradient(90deg,#ff4444,#44ff88);border-radius:3px;transition:width .3s}
+.exp-bar-outer{width:50px;height:8px;background:#333;border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle}
+.exp-bar-inner{height:100%;background:linear-gradient(90deg,#6644ff,#44ddff);border-radius:3px;transition:width .3s}
+#equip-bar{display:flex;justify-content:center;gap:6px;font-size:9px;padding:2px;width:100%}
+.equip-item{padding:1px 4px;border-radius:3px;background:#222}
+.equip-weapon{color:#66ff66}
+.equip-armor{color:#6699ff}
+.equip-synergy{color:#ffd700}
+#map-container{position:relative;margin:3px 0}
+#map{display:grid;grid-template-columns:repeat(20,1fr);gap:0;border:1px solid #333;border-radius:4px;overflow:hidden}
+.cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;line-height:1;transition:background .1s}
+#log{width:100%;background:#111;border-radius:4px;padding:3px 6px;font-size:9px;min-height:36px;margin:2px 0}
+.log-line{color:#ff8888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log-line:first-child{color:#ffaa66}
+#controls{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0;flex-shrink:0}
+.ctrl-row{display:flex;gap:4px}
+.ctrl-btn{width:64px;height:52px;background:linear-gradient(180deg,#4a90d9,#3670b0);border:2px solid #6ab0f3;border-radius:10px;color:#fff;font-size:20px;font-weight:bold;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .05s,background .05s}
+.ctrl-btn:active{transform:scale(.92);background:linear-gradient(180deg,#3670b0,#2a5090)}
+.ctrl-spacer{width:64px;height:52px}
+#info-btn{position:fixed;top:4px;right:4px;width:28px;height:28px;background:#333;border:1px solid #666;border-radius:50%;color:#ffcc00;font-size:14px;font-weight:bold;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:10}
+.modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:100;padding:10px}
+.modal{background:#1e1e2e;border:2px solid #444;border-radius:12px;padding:16px;max-width:360px;width:100%;max-height:90vh;overflow-y:auto;color:#eee;font-size:12px}
+.modal h2{text-align:center;margin-bottom:10px;font-size:16px}
+.modal-btn{display:block;width:100%;padding:12px;margin:6px 0;border:2px solid #4a90d9;border-radius:8px;background:#2a2a4a;color:#fff;font-size:14px;text-align:center;cursor:pointer;font-weight:bold;transition:background .15s}
+.modal-btn:active,.modal-btn:hover{background:#4a90d9}
+.modal-btn.skip{border-color:#888;background:#222}
+.modal-btn.skip:active{background:#555}
+.perk-btn{text-align:left;padding:10px;line-height:1.4}
+.perk-name{color:#44ff88;font-size:14px}
+.perk-desc{color:#ccc;font-size:11px}
+.hidden{display:none!important}
+#info-modal .info-section{margin:8px 0}
+#info-modal .info-section h3{color:#ffcc00;font-size:13px;margin-bottom:4px}
+#info-modal .info-row{font-size:10px;color:#ccc;padding:1px 0}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="title">⚔ ROGUELIKE v3 ⚔</div>
+<div id="status-bar">
+<span class="stat"><span class="stat-label">F</span><span class="stat-val" id="s-floor">1/5</span></span>
+<span class="stat"><span class="stat-label">Lv</span><span class="stat-val" id="s-level">1</span></span>
+<span class="stat"><span class="stat-label">EXP</span><span class="exp-bar-outer"><span class="exp-bar-inner" id="s-exp-bar" style="width:0%"></span></span></span>
+<span class="stat"><span class="stat-label">HP</span><span class="hp-bar-outer"><span class="hp-bar-inner" id="s-hp-bar" style="width:100%"></span></span><span class="stat-val" id="s-hp">50/50</span></span>
+<span class="stat"><span class="stat-label">ATK</span><span class="stat-val" id="s-atk">5</span></span>
+<span class="stat"><span class="stat-label">DEF</span><span class="stat-val" id="s-def">2</span></span>
+<span class="stat"><span class="stat-label">★</span><span class="stat-val" id="s-score">0</span></span>
+</div>
+<div id="equip-bar">
+<span class="equip-item equip-weapon" id="s-weapon">🗡素手</span>
+<span class="equip-item equip-armor" id="s-armor">🛡なし</span>
+<span class="equip-item equip-synergy hidden" id="s-synergy"></span>
+</div>
+<div id="map-container"><div id="map"></div></div>
+<div id="log">
+<div class="log-line" id="log0">装備を集めてダンジョンを攻略せよ！</div>
+<div class="log-line" id="log1"></div>
+<div class="log-line" id="log2"></div>
+</div>
+<div id="controls">
+<div class="ctrl-row"><div class="ctrl-spacer"></div><div class="ctrl-btn" data-dir="up">▲</div><div class="ctrl-spacer"></div></div>
+<div class="ctrl-row"><div class="ctrl-btn" data-dir="left">◀</div><div class="ctrl-btn" data-dir="down">▼</div><div class="ctrl-btn" data-dir="right">▶</div></div>
+</div>
+</div>
+<div id="info-btn" onclick="showInfoModal()">?</div>
+<div id="equip-modal" class="modal-overlay hidden"></div>
+<div id="perk-modal" class="modal-overlay hidden"></div>
+<div id="info-modal-overlay" class="modal-overlay hidden" onclick="hideInfoModal()">
+<div class="modal" id="info-modal" onclick="event.stopPropagation()"></div>
+</div>
+<div id="gameover-modal" class="modal-overlay hidden"></div>
+
+<script>
+"use strict";
+// ===== 定数 =====
+const MS=20,MF=5,ME=12,MES=30,MP=5,TP=10;
+// ===== 武器データ =====
+const WEAPONS=[
+  null,
+  {id:1,name:"錆びた短剣",atk:2,desc:"なし"},
+  {id:2,name:"鉄の剣",atk:4,desc:"なし"},
+  {id:3,name:"炎の刃",atk:3,desc:"30%で炎上+3dmg"},
+  {id:4,name:"氷の槍",atk:3,desc:"20%で凍結(1T)"},
+  {id:5,name:"雷の斧",atk:5,desc:"15%で範囲2dmg"},
+  {id:6,name:"毒の短剣",atk:1,desc:"50%で毒(2d×3T)"},
+  {id:7,name:"聖剣ルミナス",atk:6,desc:"撃破時HP+5"},
+  {id:8,name:"呪いの大鎌",atk:8,desc:"毎T HP-2/30%吸収"},
+  {id:9,name:"風の弓",atk:2,desc:"25%で2回攻撃"},
+  {id:10,name:"魔導書アルス",atk:1,desc:"40%でDMG2倍"}
+];
+const ARMORS=[
+  null,
+  {id:1,name:"布の服",def:1,desc:"なし"},
+  {id:2,name:"鉄の鎧",def:3,desc:"なし"},
+  {id:3,name:"炎のローブ",def:2,desc:"被弾時反射1dmg"},
+  {id:4,name:"氷の盾",def:2,desc:"20%で敵凍結"},
+  {id:5,name:"雷鳴の胸当て",def:4,desc:"10%で被弾無効"},
+  {id:6,name:"影のマント",def:1,desc:"30%で回避"},
+  {id:7,name:"聖騎士の鎧",def:5,desc:"毎T HP+1"},
+  {id:8,name:"呪いの骨鎧",def:7,desc:"毎T HP-1/25%反射"},
+  {id:9,name:"風のマント",def:1,desc:"20%で2回行動"},
+  {id:10,name:"魔法使いのローブ",def:1,desc:"全効果+15%"}
+];
+const SYNERGIES=[
+  null,
+  {wid:3,aid:3,name:"灼熱の加護",ba:0,bd:0},
+  {wid:4,aid:4,name:"永久凍土",ba:0,bd:2},
+  {wid:5,aid:5,name:"雷神の怒り",ba:2,bd:0},
+  {wid:7,aid:7,name:"聖なる光",ba:3,bd:0},
+  {wid:8,aid:8,name:"死神の契約",ba:3,bd:0},
+  {wid:9,aid:9,name:"疾風迅雷",ba:2,bd:0},
+  {wid:10,aid:10,name:"大魔導師",ba:0,bd:2},
+  {wid:6,aid:6,name:"暗殺者の流儀",ba:0,bd:0}
+];
+const PERKS=[
+  null,
+  {id:1,name:"❤体力増強",desc:"MaxHP+10, HP全回復"},
+  {id:2,name:"⚔剛力",desc:"基礎ATK +2"},
+  {id:3,name:"🛡鉄壁",desc:"基礎DEF +2"},
+  {id:4,name:"💨疾走",desc:"25%で追加行動"},
+  {id:5,name:"🔥会心の一撃",desc:"20%でDMG 1.5倍"},
+  {id:6,name:"❤吸血体質",desc:"攻撃時10%でHP+3"},
+  {id:7,name:"👁危機感知",desc:"HP25%以下で回避+30%"},
+  {id:8,name:"⭐EXPブースト",desc:"獲得EXP +50%"},
+  {id:9,name:"🔮魔力親和",desc:"全効果+10%"},
+  {id:10,name:"💎トレジャーハンター",desc:"ドロップ率2倍"}
+];
+// ===== ゲーム状態 =====
+let map=[],pRow=0,pCol=0,pHP=50,pMaxHP=50,pATK=5,pDEF=2;
+let floor=1,score=0,kills=0,gameOver=false;
+let pLv=1,pEXP=0,pNextEXP=20;
+let curW={id:0,name:"素手",atk:0,desc:"なし"},curA={id:0,name:"なし",def:0,desc:"なし"};
+let synID=0,synName="",synBA=0,synBD=0;
+let enemies=[],eqSlots=[];
+let perkCount=0,acquiredPerks=[];
+let pkCrit=0,pkLifesteal=0,pkExtra=0,pkExpB=0,pkSpecB=0,pkDrop=false,pkDanger=false;
+let logs=["","",""],extraTurn=false,busy=false;
+// ===== ユーティリティ =====
+const R=()=>Math.random();
+const RI=(n)=>Math.floor(R()*n);
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+function adjRate(base){let r=base;if(curA.id===10)r+=.15;r+=pkSpecB;return Math.min(.95,r)}
+function totalATK(){return pATK+curW.atk+synBA}
+function totalDEF(){return pDEF+curA.def+synBD}
+function checkSynergy(){
+  synID=0;synName="";synBA=0;synBD=0;
+  if(!curW.id||!curA.id)return;
+  for(let i=1;i<SYNERGIES.length;i++){
+    let s=SYNERGIES[i];
+    if(curW.id===s.wid&&curA.id===s.aid){synID=i;synName=s.name;synBA=s.ba;synBD=s.bd;return}
+  }
+}
+function addLog(msg){logs.unshift(msg);logs.length=3;renderLog()}
+function renderLog(){for(let i=0;i<3;i++)document.getElementById('log'+i).textContent=logs[i]||''}
+
+// ===== マップ生成 =====
+function genFloor(){
+  map=[];for(let r=0;r<MS;r++){map[r]=[];for(let c=0;c<MS;c++)map[r][c]='#'}
+  eqSlots=[];
+  let rooms=[],numR=3+RI(3);
+  for(let i=0;i<numR;i++){
+    let rw=3+RI(4),rh=3+RI(4),rx=1+RI(MS-rw-1),ry=1+RI(MS-rh-1);
+    let cr=ry+Math.floor(rh/2),cc=rx+Math.floor(rw/2);
+    rooms.push({cr,cc});
+    for(let r=ry;r<ry+rh&&r<MS;r++)for(let c=rx;c<rx+rw&&c<MS;c++)if(r>0&&c>0)map[r][c]='.'
+  }
+  for(let i=1;i<rooms.length;i++){
+    let a=rooms[i-1],b=rooms[i],r=a.cr,c=a.cc;
+    while(c!==b.cc){if(r>=0&&r<MS&&c>=0&&c<MS)map[r][c]='.';c+=c<b.cc?1:-1}
+    if(r>=0&&r<MS&&c>=0&&c<MS)map[r][c]='.';
+    while(r!==b.cr){if(r>=0&&r<MS&&c>=0&&c<MS)map[r][c]='.';r+=r<b.cr?1:-1}
+    if(r>=0&&r<MS&&c>=0&&c<MS)map[r][c]='.';
+  }
+  pRow=rooms[0].cr;pCol=rooms[0].cc;map[pRow][pCol]='@';
+  let last=rooms[rooms.length-1];map[last.cr][last.cc]='>';
+  // 敵
+  enemies=[];
+  let ec=2+floor;if(ec>ME)ec=ME;
+  for(let i=0;i<ec;i++){
+    let tries=0,placed=false;
+    while(tries++<200&&!placed){
+      let ri=1+RI(rooms.length-1);if(ri>=rooms.length)ri=rooms.length-1;
+      let er=rooms[ri].cr+RI(3)-1,ecc=rooms[ri].cc+RI(3)-1;
+      if(er>=0&&er<MS&&ecc>=0&&ecc<MS&&map[er][ecc]==='.'){
+        let hp=8+floor*4;
+        enemies.push({r:er,c:ecc,hp,maxHP:hp,atk:2+floor,alive:true,poison:0,frozen:false,exp:5+floor*3});
+        map[er][ecc]='E';placed=true
+      }
+    }
+  }
+  // アイテム
+  for(let i=0;i<3;i++){let tries=0;while(tries++<200){let r=1+RI(MS-2),c=1+RI(MS-2);if(map[r][c]==='.'){map[r][c]=R()>.5?'!':'+';break}}}
+  // 装備
+  let neq=1+RI(2);
+  for(let i=0;i<neq;i++){let tries=0;while(tries++<200){let r=1+RI(MS-2),c=1+RI(MS-2);if(map[r][c]==='.'){
+    let isW=R()>.5,eid=1+RI(10);
+    map[r][c]=isW?'W':'A';eqSlots.push({r,c,type:isW?'W':'A',id:eid});break
+  }}}
+}
+
+// ===== EXP & レベル =====
+function gainEXP(amt){
+  let actual=Math.floor(amt*(1+pkExpB));pEXP+=actual;
+  while(pEXP>=pNextEXP){pEXP-=pNextEXP;levelUp()}
+}
+function levelUp(){
+  pLv++;pMaxHP+=3;pHP=pMaxHP;pNextEXP=pLv*20;
+  addLog("★LEVEL UP! Lv"+pLv+" MaxHP+3 全回復!");
+  if(perkCount>=MP){pATK++;pDEF++;addLog("パーク枠満杯! ATK+1 DEF+1");return}
+  let avail=[];for(let i=1;i<=TP;i++){if(!acquiredPerks.find(p=>p.id===i))avail.push(i)}
+  if(!avail.length){pATK++;pDEF++;return}
+  // シャッフルして3つ
+  for(let i=avail.length-1;i>0;i--){let j=RI(i+1);[avail[i],avail[j]]=[avail[j],avail[i]]}
+  let choices=avail.slice(0,Math.min(3,avail.length));
+  showPerkModal(choices);
+}
+function applyPerk(pid){
+  let p=PERKS[pid];perkCount++;acquiredPerks.push(p);
+  switch(pid){
+    case 1:pMaxHP+=10;pHP=pMaxHP;break;
+    case 2:pATK+=2;break;
+    case 3:pDEF+=2;break;
+    case 4:pkExtra+=.25;break;
+    case 5:pkCrit+=.2;break;
+    case 6:pkLifesteal+=.1;break;
+    case 7:pkDanger=true;break;
+    case 8:pkExpB+=.5;break;
+    case 9:pkSpecB+=.1;break;
+    case 10:pkDrop=true;break;
+  }
+  addLog("パーク["+p.name.replace(/[^\u3000-\u9fff\w]/g,'')+"]習得!");
+}
+
+// ===== 戦闘 =====
+function playerAttack(idx){
+  let e=enemies[idx],ta=totalATK(),dmg=ta+RI(3),ex="";
+  // 会心
+  if(pkCrit>0&&R()<pkCrit){dmg=Math.floor(dmg*1.5);ex+="[会心!]"}
+  // 魔導書2倍
+  if(curW.id===10){let dr=synID===7?.7:adjRate(.4);if(R()<dr){dmg*=2;ex+="[魔力増幅!]"}}
+  // 暗殺即死
+  if(synID===8&&R()<.2){dmg=e.hp+100;ex+="[暗殺!即死]"}
+  e.hp-=dmg;addLog("敵に"+dmg+"dmg!"+ex);
+  // 炎上
+  if(curW.id===3){let br=synID===1?.5:adjRate(.3);if(R()<br){e.hp-=3;addLog("炎上!+3dmg")}}
+  // 凍結
+  if(curW.id===4&&e.hp>0){let fr=synID===2?.5:adjRate(.2);if(R()<fr){e.frozen=true;addLog("凍結!")}}
+  // 雷範囲
+  if(curW.id===5){let cr=synID===3?1:adjRate(.15);if(R()<cr){let cnt=0;enemies.forEach((oe,oi)=>{if(oe.alive&&oi!==idx&&Math.abs(oe.r-e.r)<=2&&Math.abs(oe.c-e.c)<=2){oe.hp-=2;cnt++;if(oe.hp<=0){oe.alive=false;map[oe.r][oe.c]='.';score+=10*floor;kills++;gainEXP(oe.exp);dropEquip(oe.r,oe.c)}}});if(cnt)addLog("雷撃"+cnt+"体に連鎖!")}}
+  // 毒
+  if(curW.id===6&&e.hp>0){let pr=synID===8?1:adjRate(.5);if(R()<pr){e.poison=3;addLog("毒付与(3T)!")}}
+  // 風2回
+  if(curW.id===9&&e.hp>0){let wr=synID===6?1:adjRate(.25);if(R()<wr){let d2=ta+RI(3);e.hp-=d2;addLog("追撃!+"+d2+"dmg")}}
+  // 呪い吸収
+  if(curW.id===8){let dr=synID===5?.5:adjRate(.3);if(R()<dr){let da=Math.max(1,Math.floor(dmg/3));pHP=Math.min(pMaxHP,pHP+da);addLog("吸収!HP+"+da)}}
+  // 吸血パーク
+  if(pkLifesteal>0&&R()<pkLifesteal){pHP=Math.min(pMaxHP,pHP+3);addLog("吸血!HP+3")}
+  // 撃破
+  if(e.hp<=0){
+    e.alive=false;score+=10*floor;kills++;gainEXP(e.exp);addLog("撃破!(+"+10*floor+"pt)");
+    if(curW.id===7){let h=5;if(synID===4)h+=4;pHP=Math.min(pMaxHP,pHP+h);addLog("聖なる力 HP+"+h)}
+    dropEquip(e.r,e.c);
+    map[pRow][pCol]='.';pRow=e.r;pCol=e.c;map[pRow][pCol]='@';
+  }
+}
+function enemyAttack(idx){
+  let e=enemies[idx];
+  // 危機感知
+  if(pkDanger&&pHP<=pMaxHP*.25&&R()<.3){addLog("危機感知!回避!");return}
+  // 影マント回避
+  if(curA.id===6){let dr=synID===8?.4:adjRate(.3);if(R()<dr){addLog("華麗に回避!");return}}
+  // 雷鳴無効
+  if(curA.id===5&&R()<adjRate(.1)){addLog("雷鳴が無効化!");return}
+  let ed=Math.max(1,e.atk-totalDEF()+RI(3));
+  pHP-=ed;addLog("敵から"+ed+"dmg!");
+  // 炎ローブ反射
+  if(curA.id===3){let rd=synID===1?3:1;e.hp-=rd;addLog("炎反射"+rd+"dmg!");if(e.hp<=0){e.alive=false;map[e.r][e.c]='.';score+=10*floor;kills++;gainEXP(e.exp);dropEquip(e.r,e.c)}}
+  // 氷盾凍結
+  if(curA.id===4&&e.alive){let ir=synID===2?.5:adjRate(.2);if(R()<ir){e.frozen=true;addLog("氷盾で凍結!")}}
+  // 骨鎧反射
+  if(curA.id===8&&e.alive){let br=synID===5?.4:.25;if(R()<br){let rd=Math.max(1,Math.floor(ed/2));e.hp-=rd;addLog("骨鎧反射"+rd+"dmg!");if(e.hp<=0){e.alive=false;map[e.r][e.c]='.';score+=10*floor;kills++;gainEXP(e.exp);dropEquip(e.r,e.c)}}}
+  pHP=Math.max(0,pHP);
+}
+
+// ===== 敵AI =====
+function moveEnemies(){
+  enemies.forEach((e,idx)=>{
+    if(!e.alive)return;
+    // 毒
+    if(e.poison>0){e.hp-=2;e.poison--;if(e.hp<=0){e.alive=false;map[e.r][e.c]='.';score+=10*floor;kills++;gainEXP(e.exp);addLog("毒で撃破!");dropEquip(e.r,e.c);return}}
+    // 凍結
+    if(e.frozen){e.frozen=false;return}
+    let dr=0,dc=0;
+    if(e.r<pRow)dr=1;else if(e.r>pRow)dr=-1;
+    if(e.c<pCol)dc=1;else if(e.c>pCol)dc=-1;
+    if(R()>.5){if(dr)dc=0;else dr=0}else{if(dc)dr=0;else dc=0}
+    let nr=e.r+dr,nc=e.c+dc;
+    if(nr<0||nr>=MS||nc<0||nc>=MS)return;
+    if(map[nr][nc]==='#')return;
+    if(nr===pRow&&nc===pCol){enemyAttack(idx);return}
+    if(map[nr][nc]!=='.')return;
+    if(enemies.some((oe,oi)=>oi!==idx&&oe.alive&&oe.r===nr&&oe.c===nc))return;
+    map[e.r][e.c]='.';e.r=nr;e.c=nc;map[nr][nc]='E';
+  });
+}
+
+// ===== ターン終了効果 =====
+function endTurnEffects(){
+  if(curW.id===8&&synID!==5){pHP-=2;addLog("呪いの大鎌(HP-2)")}
+  if(curA.id===8&&synID!==5){pHP-=1;addLog("呪いの骨鎧(HP-1)")}
+  if(curA.id===7){let h=1;if(synID===4)h+=4;pHP=Math.min(pMaxHP,pHP+h);addLog(h>1?"聖なる光(HP+"+h+")":"聖騎士の鎧(HP+1)")}
+  extraTurn=false;
+  if(curA.id===9){if(synID===6)extraTurn=true;else if(R()<adjRate(.2))extraTurn=true}
+  if(pkExtra>0&&!extraTurn&&R()<pkExtra){extraTurn=true;addLog("疾走!追加行動!")}
+  pHP=Math.max(0,pHP);
+}
+
+// ===== 装備ドロップ =====
+function dropEquip(er,ec){
+  let rate=pkDrop?.6:.3;if(R()>rate)return;
+  if(er===pRow&&ec===pCol)return;
+  let isW=R()>.5,eid=1+RI(10);
+  map[er][ec]=isW?'W':'A';
+  eqSlots.push({r:er,c:ec,type:isW?'W':'A',id:eid});
+  addLog("装備ドロップ!");
+}
+
+// ===== 装備拾得モーダル =====
+function pickupEquip(nr,nc,cb){
+  let slot=eqSlots.find(s=>s.r===nr&&s.c===nc);
+  if(!slot){slot={r:nr,c:nc,type:map[nr][nc],id:1+RI(10)};eqSlots.push(slot)}
+  let isW=slot.type==='W';
+  let newItem=isW?WEAPONS[slot.id]:ARMORS[slot.id];
+  let curItem=isW?curW:curA;
+  let statLabel=isW?'ATK':'DEF';
+  let newVal=isW?newItem.atk:newItem.def;
+  let curVal=isW?curItem.atk:curItem.def;
+  let html=`<div class="modal"><h2>${isW?'⚔武器':'🛡防具'}発見！</h2>
+  <div style="margin:8px 0;padding:8px;background:#2a3a2a;border-radius:6px">
+  <div style="color:#44ff88;font-size:14px;font-weight:bold">▶ ${newItem.name}</div>
+  <div style="color:#ccc">${statLabel} +${newVal}</div>
+  <div style="color:#cc77ff;font-size:11px">特殊: ${newItem.desc}</div></div>
+  <div style="margin:8px 0;padding:8px;background:#2a2a3a;border-radius:6px">
+  <div style="color:#aaa;font-size:12px">現在: ${curItem.name}</div>
+  <div style="color:#888">${statLabel} +${curVal} | ${curItem.desc}</div></div>
+  <div class="modal-btn" onclick="equipItem(true)">装備する</div>
+  <div class="modal-btn skip" onclick="equipItem(false)">見送る</div></div>`;
+  document.getElementById('equip-modal').innerHTML=html;
+  document.getElementById('equip-modal').classList.remove('hidden');
+  window._equipData={nr,nc,slot,isW,cb};
+}
+window.equipItem=function(yes){
+  let d=window._equipData;
+  document.getElementById('equip-modal').classList.add('hidden');
+  if(yes){
+    let item=d.isW?WEAPONS[d.slot.id]:ARMORS[d.slot.id];
+    if(d.isW)curW={...item};else curA={...item};
+    checkSynergy();addLog(item.name+"を装備!");
+    if(synID)addLog("★シナジー:"+synName+"!");
+  }else{addLog("見送った。")}
+  map[pRow][pCol]='.';pRow=d.nr;pCol=d.nc;map[pRow][pCol]='@';
+  d.cb();
+};
+
+// ===== パーク選択モーダル =====
+function showPerkModal(choices){
+  let html=`<div class="modal"><h2>★ LEVEL UP! Lv${pLv}</h2><p style="text-align:center;color:#ccc;margin-bottom:8px">パークを1つ選択:</p>`;
+  choices.forEach((pid,i)=>{
+    let p=PERKS[pid];
+    html+=`<div class="modal-btn perk-btn" onclick="selectPerk(${pid})"><div class="perk-name">${p.name}</div><div class="perk-desc">${p.desc}</div></div>`;
+  });
+  html+='</div>';
+  document.getElementById('perk-modal').innerHTML=html;
+  document.getElementById('perk-modal').classList.remove('hidden');
+}
+window.selectPerk=function(pid){
+  document.getElementById('perk-modal').classList.add('hidden');
+  applyPerk(pid);renderAll();busy=false;
+};
+
+// ===== 情報モーダル =====
+function showInfoModal(){
+  let html=`<h2>📖 ゲーム情報</h2>`;
+  html+=`<div class="info-section"><h3>🗡 武器: ${curW.name} (ATK+${curW.atk})</h3><div class="info-row">特殊: ${curW.desc}</div></div>`;
+  html+=`<div class="info-section"><h3>🛡 防具: ${curA.name} (DEF+${curA.def})</h3><div class="info-row">特殊: ${curA.desc}</div></div>`;
+  if(synID)html+=`<div class="info-section"><h3>✨ ${synName}</h3></div>`;
+  html+=`<div class="info-section"><h3>🏆 習得パーク (${perkCount}/${MP})</h3>`;
+  acquiredPerks.forEach(p=>html+=`<div class="info-row" style="color:#44ff88">${p.name} - ${p.desc}</div>`);
+  if(!acquiredPerks.length)html+=`<div class="info-row">なし</div>`;
+  html+=`</div>`;
+  html+=`<div class="info-section"><h3>📊 ステータス詳細</h3>`;
+  html+=`<div class="info-row">Lv${pLv} | EXP ${pEXP}/${pNextEXP} | Floor ${floor}/${MF}</div>`;
+  html+=`<div class="info-row">HP ${pHP}/${pMaxHP} | ATK ${totalATK()}(${pATK}+${curW.atk+synBA}) | DEF ${totalDEF()}(${pDEF}+${curA.def+synBD})</div>`;
+  html+=`<div class="info-row">Score ${score} | Kills ${kills}</div></div>`;
+  html+=`<div class="info-section"><h3>凡例</h3>`;
+  html+=`<div class="info-row"><span style="color:#0f8">@</span>自分 <span style="color:#f44">E</span>敵 <span style="color:#f6f">!</span>回復 <span style="color:#fa0">+</span>ATK <span style="color:#4df">&gt;</span>階段 <span style="color:#fd0">W</span>武器 <span style="color:#8bf">A</span>防具</div></div>`;
+  html+=`<div class="modal-btn" onclick="hideInfoModal()">閉じる</div>`;
+  document.getElementById('info-modal').innerHTML=html;
+  document.getElementById('info-modal-overlay').classList.remove('hidden');
+}
+function hideInfoModal(){document.getElementById('info-modal-overlay').classList.add('hidden')}
+
+// ===== メインターン =====
+function processTurn(dr,dc){
+  if(gameOver||busy)return;
+  busy=true;extraTurn=false;
+  // プレイヤー移動
+  let nr=pRow+dr,nc=pCol+dc;
+  if(nr<0||nr>=MS||nc<0||nc>=MS){busy=false;return}
+  if(map[nr][nc]==='#'){addLog("壁！");renderAll();busy=false;return}
+  // 敵チェック
+  let ei=enemies.findIndex(e=>e.alive&&e.r===nr&&e.c===nc);
+  if(ei>=0){playerAttack(ei);if(checkEnd())return;moveEnemies();if(checkEnd())return;endTurnEffects();if(checkEnd())return;renderAll();if(extraTurn)addLog("【追加行動】");busy=false;return}
+  // タイル
+  let tile=map[nr][nc];
+  if(tile==='!'){let h=10+floor*2;pHP=Math.min(pMaxHP,pHP+h);score+=5;addLog("回復薬!(HP+"+h+")");gainEXP(2)}
+  else if(tile==='+'){pATK++;score+=5;addLog("ATK強化!(ATK+1)");gainEXP(2)}
+  else if(tile==='W'||tile==='A'){
+    pickupEquip(nr,nc,()=>{moveEnemies();if(checkEnd())return;endTurnEffects();if(checkEnd())return;renderAll();if(extraTurn)addLog("【追加行動】");busy=false});return
+  }
+  else if(tile==='>'){
+    if(floor>=MF){score+=100;gameOver=true;addLog("ダンジョン踏破!CLEAR!");map[pRow][pCol]='.';pRow=nr;pCol=nc;map[pRow][pCol]='@';renderAll();showEndModal(true);busy=false;return}
+    else{floor++;score+=20;gainEXP(10);addLog("フロア"+floor+"へ!");genFloor();renderAll();busy=false;return}
+  }
+  // 通常移動
+  if(tile!=='W'&&tile!=='A'){map[pRow][pCol]='.';pRow=nr;pCol=nc;map[pRow][pCol]='@'}
+  moveEnemies();if(checkEnd())return;endTurnEffects();if(checkEnd())return;renderAll();
+  if(extraTurn)addLog("【追加行動】");
+  busy=false;
+}
+function checkEnd(){
+  if(pHP<=0){gameOver=true;addLog("GAME OVER (Score:"+score+")");renderAll();showEndModal(false);busy=false;return true}
+  return false;
+}
+function showEndModal(win){
+  let html=`<div class="modal"><h2>${win?'🎉 GAME CLEAR!':'💀 GAME OVER'}</h2>
+  <p style="text-align:center;margin:12px;font-size:16px">Lv ${pLv} | Score ${score}</p>
+  <p style="text-align:center;color:#aaa">Floor ${floor}/${MF} | Kills ${kills}</p>
+  <div class="modal-btn" onclick="initGame();document.getElementById('gameover-modal').classList.add('hidden')">もう一度プレイ</div></div>`;
+  document.getElementById('gameover-modal').innerHTML=html;
+  document.getElementById('gameover-modal').classList.remove('hidden');
+}
+
+// ===== 描画 =====
+const TILE_COLORS={'@':['#0f8','#142814'],'E':['#f44','#281414'],'.':['#333','#1e1e1e'],'#':['#666','#4a4a4a'],'!':['#f6f','#281428'],'+':['#fa0','#28200a'],'>':['#4df','#142028'],'W':['#fd0','#28230a'],'A':['#8bf','#0f1928']};
+function renderMap(){
+  let el=document.getElementById('map');el.innerHTML='';
+  for(let r=0;r<MS;r++)for(let c=0;c<MS;c++){
+    let d=document.createElement('div');d.className='cell';
+    let t=map[r][c],cols=TILE_COLORS[t]||['#444','#222'];
+    d.textContent=t;d.style.color=cols[0];d.style.backgroundColor=cols[1];
+    el.appendChild(d);
+  }
+}
+function renderStatus(){
+  document.getElementById('s-floor').textContent=floor+'/'+MF;
+  document.getElementById('s-level').textContent=pLv;
+  let expPct=pNextEXP?Math.min(100,Math.floor(pEXP/pNextEXP*100)):0;
+  document.getElementById('s-exp-bar').style.width=expPct+'%';
+  document.getElementById('s-hp').textContent=pHP+'/'+pMaxHP;
+  let hpPct=pMaxHP?Math.floor(pHP/pMaxHP*100):0;
+  document.getElementById('s-hp-bar').style.width=hpPct+'%';
+  document.getElementById('s-hp-bar').style.background=hpPct>50?'linear-gradient(90deg,#44aa44,#44ff88)':hpPct>25?'linear-gradient(90deg,#ccaa00,#ffcc00)':'linear-gradient(90deg,#cc2222,#ff4444)';
+  document.getElementById('s-atk').textContent=totalATK();
+  document.getElementById('s-def').textContent=totalDEF();
+  document.getElementById('s-score').textContent=score;
+  document.getElementById('s-weapon').textContent='🗡'+curW.name;
+  document.getElementById('s-armor').textContent='🛡'+curA.name;
+  let synEl=document.getElementById('s-synergy');
+  if(synID){synEl.textContent='✨'+synName;synEl.classList.remove('hidden')}else synEl.classList.add('hidden');
+}
+function renderAll(){renderMap();renderStatus();renderLog()}
+
+// ===== マップサイズ調整 =====
+function resizeMap(){
+  let app=document.getElementById('app');
+  let mw=Math.min(app.clientWidth,480)-4;
+  let mc=document.getElementById('map-container');
+  mc.style.width=mw+'px';
+  document.getElementById('map').style.width=mw+'px';
+  let cs=Math.floor(mw/MS);
+  document.querySelectorAll('.cell').forEach(c=>{c.style.width=cs+'px';c.style.height=cs+'px';c.style.fontSize=Math.max(8,cs-4)+'px'});
+}
+
+// ===== 初期化 =====
+function initGame(){
+  pHP=50;pMaxHP=50;pATK=5;pDEF=2;floor=1;score=0;kills=0;gameOver=false;
+  pLv=1;pEXP=0;pNextEXP=20;
+  curW={id:0,name:"素手",atk:0,desc:"なし"};curA={id:0,name:"なし",def:0,desc:"なし"};
+  synID=0;synName="";synBA=0;synBD=0;
+  perkCount=0;acquiredPerks=[];
+  pkCrit=0;pkLifesteal=0;pkExtra=0;pkExpB=0;pkSpecB=0;pkDrop=false;pkDanger=false;
+  logs=["装備を集めてダンジョンを攻略せよ！","",""];
+  extraTurn=false;busy=false;
+  genFloor();renderAll();
+  setTimeout(resizeMap,50);
+}
+
+// ===== コントロール =====
+document.querySelectorAll('.ctrl-btn').forEach(b=>{
+  let handler=()=>{
+    let d=b.dataset.dir;
+    if(d==='up')processTurn(-1,0);else if(d==='down')processTurn(1,0);
+    else if(d==='left')processTurn(0,-1);else if(d==='right')processTurn(0,1);
+  };
+  b.addEventListener('click',handler);
+  b.addEventListener('touchstart',e=>{e.preventDefault();handler()},{passive:false});
+});
+// キーボード
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowUp'||e.key==='w')processTurn(-1,0);
+  else if(e.key==='ArrowDown'||e.key==='s')processTurn(1,0);
+  else if(e.key==='ArrowLeft'||e.key==='a')processTurn(0,-1);
+  else if(e.key==='ArrowRight'||e.key==='d')processTurn(0,1);
+});
+// スワイプ
+let tx=0,ty=0;
+document.getElementById('map-container').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+document.getElementById('map-container').addEventListener('touchend',e=>{
+  let dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)<20&&Math.abs(dy)<20)return;
+  if(Math.abs(dx)>Math.abs(dy)){processTurn(0,dx>0?1:-1)}else{processTurn(dy>0?1:-1,0)}
+},{passive:true});
+window.addEventListener('resize',()=>setTimeout(resizeMap,100));
+// 開始
+initGame();
+</script>
+</body>
+</html>
